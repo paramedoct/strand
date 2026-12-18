@@ -5,7 +5,7 @@ host_exists() {
     return 1
   fi
   awk -F '[ ]+' -v alias="$alias" \
-    '$1 == alias { found = 1 } END { exit !found }' "$STRAND_HOSTS_FILE"
+    '"x" $1 == "x" alias { found = 1 } END { exit !found }' "$STRAND_HOSTS_FILE"
 }
 
 host_each() {
@@ -129,6 +129,33 @@ host_sync() {
   records=${1:-}
   [ -n "$records" ] || return 0
   host_replace "$STRAND_HOSTS_FILE" host_sync_hosts "$records"
+}
+
+host_rename_entries() {
+  awk -v old="$2" -v new="$3" '
+    "x" $1 == "x" new { exit 1 }
+    "x" $1 == "x" old { sub(/^[^[:space:]]+/, new) }
+    { print }
+  ' "$1"
+}
+
+host_rename() {
+  local old_key
+  local new_key
+  host_exists "$1" || return 1
+  if host_exists "$2"; then
+    return 1
+  fi
+  old_key=$(host_key_alias "$1")
+  new_key=$(host_key_alias "$2")
+  host_replace "$STRAND_KNOWN_HOSTS_FILE" host_rename_entries \
+    "$STRAND_KNOWN_HOSTS_FILE" "$old_key" "$new_key"
+  if ! host_replace "$STRAND_HOSTS_FILE" host_rename_entries \
+    "$STRAND_HOSTS_FILE" "$1" "$2"; then
+    host_replace "$STRAND_KNOWN_HOSTS_FILE" host_rename_entries \
+      "$STRAND_KNOWN_HOSTS_FILE" "$new_key" "$old_key"
+    return 1
+  fi
 }
 
 host_remove_hosts() {

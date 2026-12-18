@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  echo "$0 <alias> <new-alias>" >&2
+  exit 1
+}
+
+# shellcheck source=/dev/null
+source "$ROOT_DIR/utils/source.sh"
+source_modules \
+  utils/host.sh \
+  utils/profile.sh \
+  utils/validate.sh
+
+main() {
+  [ "$#" -eq 2 ] || usage
+  validate_names "$1" "$2"
+  profile_prepare
+  host_rename "$1" "$2"
+  exec "$ROOT_DIR/status"
+}
+
+main "$@"
