@@ -90,7 +90,7 @@ mdns_listen() (
       mdns_stop "${listeners[@]}"
       listeners=()
     fi
-    dns-sd -Q "$d.$c.$b.$a.in-addr.arpa." PTR &
+    dns-sd -fmc -Q "$d.$c.$b.$a.in-addr.arpa." PTR &
     listeners+=("$!")
   done <<<"$1"
   sleep 3
