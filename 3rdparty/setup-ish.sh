@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 apk update
-apk add nmap openssh-client
+apk add avahi avahi-tools nmap openssh-client
