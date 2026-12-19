@@ -66,13 +66,20 @@ inspect_subnet_cidr() {
 
 MDNS_TOOL=dns-sd
 
-mdns_query() {
+mdns_reverse_name() {
   local a b c d
   IFS=. read -r a b c d <<<"$1"
-  exec "$MDNS_TOOL" -fmc -Q "$d.$c.$b.$a.in-addr.arpa." PTR
+  printf '%s\n' "$d.$c.$b.$a.in-addr.arpa."
+}
+
+mdns_query() {
+  exec "$MDNS_TOOL" -fmc -Q "$(mdns_reverse_name "$1")" PTR
 }
 
 mdns_answer() {
-  [[ "$1" == *" Add "* && "$1" == *" PTR "* ]] || return 1
-  printf '%s\n' "${1##*[[:space:]]}"
+  awk -v owner="$(mdns_reverse_name "$2")" '
+    NF >= 8 && $2 == "Add" && $(NF-3) == owner &&
+      $(NF-2) == "PTR" && $(NF-1) == "IN" { print $NF; exit }
+    { exit 1 }
+  ' <<<"$1"
 }

@@ -32,7 +32,7 @@ mdns_subnet() {
   info=$(network_inspect) || return 1
   subnet=${info##*$'\t'}
   if ! awk -F '[./]' '
-    NF != 5 || $5 == 0 { exit 1 }
+    !/^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+\/[0-9]+$/ || $5 == 0 { exit 1 }
     { for (i = 1; i <= 5; i++)
         if ($i !~ /^[0-9]+$/ || $i > (i == 5 ? 32 : 255)) exit 1 }
   ' <<<"$subnet"; then
