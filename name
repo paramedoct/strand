@@ -6,7 +6,7 @@ OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 # shellcheck source=/dev/null
 source "$ROOT_DIR/utils/source.sh"
 source_modules \
-  "utils/abstracts/$OS.sh" \
+  utils/abstracts/$OS.sh \
   utils/mdns.sh \
   utils/profile.sh \
   utils/table.sh
