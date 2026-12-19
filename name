@@ -14,18 +14,17 @@ source_modules \
 
 main() {
   local subnet addresses records
-  if [ "$#" -ne 0 ]; then
-    echo "Usage: $0" >&2
-    return 1
-  fi
   mdns_check
   profile_paths
-  IFS=$'\t' read -r _ _ _ subnet <<<"$(network_inspect)"
-  if [ -z "$subnet" ]; then
-    echo "Cannot determine local subnet." >&2
-    return 1
+  if [ "$#" -eq 0 ]; then
+    IFS=$'\t' read -r _ _ _ subnet <<<"$(network_inspect)"
+    if [ -z "$subnet" ]; then
+      echo "Cannot determine local subnet." >&2
+      return 1
+    fi
+    set -- "$subnet"
   fi
-  addresses=$(network_neighbors_scan "$subnet" | network_neighbors_parse)
+  addresses=$(network_neighbors_scan "$@" | network_neighbors_parse)
   if [ -z "$addresses" ]; then
     echo "No hosts with port 22 open." >&2
     return 0
