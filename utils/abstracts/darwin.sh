@@ -66,20 +66,56 @@ inspect_subnet_cidr() {
 
 MDNS_TOOL=dns-sd
 
-mdns_reverse_name() {
-  local a b c d
-  IFS=. read -r a b c d <<<"$1"
-  printf '%s\n' "$d.$c.$b.$a.in-addr.arpa."
+mdns_stop() {
+  local pid
+  for pid in "$@"; do
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
 }
 
-mdns_query() {
-  exec "$MDNS_TOOL" -fmc -Q "$(mdns_reverse_name "$1")" PTR
-}
+# dns-sd keeps listening until stopped. Bound the number of subscriptions.
+mdns_listen() (
+  local query
+  local -a listeners
+  listeners=()
+  trap 'mdns_stop "${listeners[@]}"' EXIT
+  while IFS= read -r query; do
+    [ -n "$query" ] || continue
+    if ((${#listeners[@]} >= 32)); then
+      sleep 1
+      mdns_stop "${listeners[@]}"
+      listeners=()
+    fi
+    case "$1" in
+      PTR) "$MDNS_TOOL" -Q "$query" PTR & ;;
+      SRV) "$MDNS_TOOL" -Z "$query" local. & ;;
+      A) "$MDNS_TOOL" -Q "$query" A & ;;
+    esac
+    listeners+=("$!")
+  done <<<"$2"
+  sleep 1
+)
 
-mdns_answer() {
-  awk -v owner="$(mdns_reverse_name "$2")" '
-    NF >= 8 && $2 == "Add" && $(NF-3) == owner &&
-      $(NF-2) == "PTR" && $(NF-1) == "IN" { print $NF; exit }
-    { exit 1 }
-  ' <<<"$1"
+mdns_browse() {
+  local types hosts
+  types=$(mdns_listen PTR _services._dns-sd._udp.local. | awk '
+    $2 == "Add" && NF >= 8 && $(NF-2) == "PTR" &&
+      $NF ~ /^_[a-zA-Z0-9_-]+[.]_(tcp|udp)[.]local[.]$/ {
+      sub(/[.]local[.]$/, "", $NF)
+      if (!seen[$NF]++) print $NF
+    }
+  ') || return 1
+  [ -n "$types" ] || return 0
+  hosts=$(mdns_listen SRV "$types" | awk '
+    /[.]_(tcp|udp)[[:space:]]+SRV[[:space:]]/ {
+      sub(/^.*[.]_(tcp|udp)[[:space:]]+SRV[[:space:]]+/, "")
+      if (tolower($4) ~ /^[[:alnum:]_][[:alnum:]_.-]*[.]local[.]$/ && !seen[$4]++)
+        print $4
+    }
+  ') || return 1
+  [ -n "$hosts" ] || return 0
+  mdns_listen A "$hosts" | awk '
+    $2 == "Add" && NF >= 8 && $(NF-2) == "A" { print $NF, $(NF-3) }
+  '
 }

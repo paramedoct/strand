@@ -6,7 +6,7 @@ OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 # shellcheck source=/dev/null
 source "$ROOT_DIR/utils/source.sh"
 source_modules \
-  utils/abstracts/$OS.sh \
+  "utils/abstracts/$OS.sh" \
   utils/host.sh \
   utils/mdns.sh \
   utils/network.sh \
@@ -15,16 +15,17 @@ source_modules \
   utils/table.sh
 
 main() {
-  local subnet neighbors
+  local services neighbors
   if [ "$#" -ne 0 ]; then
     echo "Usage: $0" >&2
     return 1
   fi
   mdns_check
   profile_paths
-  subnet=$(mdns_subnet)
-  neighbors=$(network_neighbors_records "$subnet")
-  mdns_print "$neighbors"
+  services=$(mdns_browse | mdns_hosts)
+  [ -n "$services" ] || return 0
+  neighbors=$(mdns_neighbors "$services")
+  mdns_print "$services" "$neighbors"
 }
 
 main "$@"

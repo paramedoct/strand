@@ -5,56 +5,45 @@ mdns_check() {
   fi
 }
 
-mdns_lookup() (
-  local dir pid line answer remaining
-  dir=$(mktemp -d) || return 1
-  trap 'rm -f "$dir/reply"; rmdir "$dir"' EXIT
-  mkfifo "$dir/reply" || return 1
-  mdns_query "$1" >"$dir/reply" 2>/dev/null &
-  pid=$!
-  trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -f "$dir/reply"; rmdir "$dir"' EXIT
-  SECONDS=0
-  remaining=3
-  while ((remaining > 0)) && IFS= read -r -t "$remaining" line; do
-    remaining=$((3 - SECONDS))
-    answer=$(mdns_answer "$line" "$1") || continue
-    answer=${answer%.}
-    if [[ "$answer" == ?*.[lL][oO][cC][aA][lL] && "$answer" != *[[:space:]]* ]]; then
-      printf '%s\n' "$answer"
-      return 0
-    fi
-  done <"$dir/reply"
-  printf '%s\n' -
-)
+mdns_hosts() {
+  awk '
+    NF != 2 || $1 !~ /^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$/ { next }
+    {
+      split($1, octets, "[.]")
+      for (i = 1; i <= 4; i++)
+        if (octets[i] > 255 || octets[i] ~ /^0[0-9]/) next
+      sub(/[.]$/, "", $2)
+      if (tolower($2) ~ /^[[:alnum:]_-][[:alnum:]_.-]*[.]local$/ && !seen[$1]++)
+        print $1 "\t" $2
+    }
+  '
+}
 
-mdns_subnet() {
-  local info subnet
-  info=$(network_inspect) || return 1
-  subnet=${info##*$'\t'}
-  if ! awk -F '[./]' '
-    !/^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+\/[0-9]+$/ || $5 == 0 { exit 1 }
-    { for (i = 1; i <= 5; i++)
-        if ($i !~ /^[0-9]+$/ || $i > (i == 5 ? 32 : 255)) exit 1 }
-  ' <<<"$subnet"; then
-    echo 'Cannot determine local IPv4 subnet' >&2
-    return 1
-  fi
-  printf '%s\n' "$subnet"
+mdns_neighbors() {
+  local ip
+  local -a addresses
+  addresses=()
+  while IFS=$'\t' read -r ip _; do
+    [ -n "$ip" ] || continue
+    addresses+=("$ip")
+  done <<<"$1"
+  network_neighbors_records "${addresses[@]}"
 }
 
 mdns_print() {
-  local ip fingerprint host answer
-  [ -n "$1" ] || return 0
+  local ip fingerprint host hostname
+  [ -n "$2" ] || return 0
   table_reset
   table_set_headers HOST MDNS
   while IFS=$'\t' read -r ip fingerprint _; do
     [ -n "$ip" ] || continue
+    hostname=$(awk -v ip="$ip" '$1 == ip { print $2; exit }' <<<"$1")
+    [ -n "$hostname" ] || continue
     host=""
     if [ -r "$STRAND_HOSTS_FILE" ]; then
       host=$(host_alias_for_fingerprint "$fingerprint" || true)
     fi
-    answer=$(mdns_lookup "$ip")
-    table_add_row "${host:-$ip}" "$answer"
-  done <<<"$1"
+    table_add_row "${host:-$ip}" "$hostname"
+  done <<<"$2"
   table_print
 }
