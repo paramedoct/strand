@@ -76,33 +76,45 @@ mdns_stop() {
 
 # dns-sd keeps listening until stopped. Bound the number of subscriptions.
 mdns_listen() (
-  local query
+  local query duration
   local -a listeners
   listeners=()
+  duration=3
+  if [ "$1" = A ]; then
+    duration=1
+  fi
   trap 'mdns_stop "${listeners[@]}"' EXIT
   while IFS= read -r query; do
     [ -n "$query" ] || continue
     if ((${#listeners[@]} >= 32)); then
-      sleep 1
+      sleep "$duration"
       mdns_stop "${listeners[@]}"
       listeners=()
     fi
     case "$1" in
+      TYPES) "$MDNS_TOOL" -B "$query" local. & ;;
       SRV) "$MDNS_TOOL" -Z "$query" local. & ;;
       A) "$MDNS_TOOL" -Q "$query" A & ;;
     esac
     listeners+=("$!")
   done <<<"$2"
-  if [ "$1" = SRV ]; then
-    sleep 3
-  else
-    sleep 1
-  fi
+  sleep "$duration"
 )
 
 mdns_browse() {
-  local hosts
-  hosts=$(mdns_listen SRV _ssh._tcp | awk '
+  local types hosts
+  types=$(mdns_listen TYPES _services._dns-sd._udp | awk '
+    $2 == "Add" && NF >= 7 {
+      protocol = tolower($(NF-1))
+      sub(/[.](local[.]?)?$/, "", protocol)
+      service = tolower($NF)
+      if (protocol !~ /^_(tcp|udp)$/ || service !~ /^_[a-z0-9_-]+$/) next
+      type = service "." protocol
+      if (!seen[type]++) print type
+    }
+  ') || return 1
+  [ -n "$types" ] || return 0
+  hosts=$(mdns_listen SRV "$types" | awk '
     /^;/ { next }
     {
       for (i = 2; i + 4 <= NF; i++) {

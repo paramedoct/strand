@@ -21,7 +21,7 @@ main() {
   profile_paths
   services=$(mdns_browse | mdns_hosts)
   if [ -z "$services" ]; then
-    echo "No local SSH service records found (_ssh._tcp.local)." >&2
+    echo "No local DNS-SD service records found." >&2
     return 0
   fi
   mdns_print "$services"
