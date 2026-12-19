@@ -5,6 +5,27 @@ mdns_check() {
   fi
 }
 
+mdns_local() {
+  local gateway iface me subnet_cidr record hostname
+  IFS=$'\t' read -r gateway iface me subnet_cidr <<<"$(network_inspect)"
+  if [ -z "$iface" ] || [ -z "$me" ]; then
+    echo "Cannot determine local interface and address." >&2
+    return 1
+  fi
+  record=$(mdns_reverse "$me" | mdns_hosts "$me")
+  hostname=${record#*$'\t'}
+  if [ "$hostname" != "-" ]; then
+    me="$me ($hostname)"
+  fi
+  pair_reset
+  pair_add "time" "$(date '+%Y-%m-%d %H:%M:%S %Z')"
+  pair_add "iface" "$iface"
+  pair_add "me" "$me"
+  pair_add "gateway" "$gateway"
+  pair_add "subnet" "$subnet_cidr"
+  pair_print
+}
+
 mdns_hosts() {
   awk -v addresses="$1" '
     BEGIN { count = split(addresses, ips, "\n") }

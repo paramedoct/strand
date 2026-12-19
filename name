@@ -9,21 +9,18 @@ source_modules \
   utils/abstracts/$OS.sh \
   utils/network.sh \
   utils/mdns.sh \
+  utils/pair.sh \
   utils/profile.sh \
   utils/table.sh
 
 main() {
-  local subnet addresses records
+  local addresses records
   mdns_check
-  profile_paths
   if [ "$#" -eq 0 ]; then
-    IFS=$'\t' read -r _ _ _ subnet <<<"$(network_inspect)"
-    if [ -z "$subnet" ]; then
-      echo "Cannot determine local subnet." >&2
-      return 1
-    fi
-    set -- "$subnet"
+    mdns_local
+    return 0
   fi
+  profile_paths
   addresses=$(network_neighbors_scan "$@" | network_neighbors_parse)
   if [ -z "$addresses" ]; then
     echo "No hosts with port 22 open." >&2
