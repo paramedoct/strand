@@ -69,21 +69,6 @@ host_replace() {
   fi
 }
 
-host_record_for() {
-  local records
-  local field
-  local value
-  records=${1:-}
-  field=$2
-  value=$3
-  awk -F '\t' -v field="$field" -v value="$value" '
-    $1 != "" && $field == value {
-      print $1
-      exit
-    }
-  ' <<<"$records"
-}
-
 host_alias_for_fingerprint() {
   local fingerprint
   fingerprint=$1
@@ -101,27 +86,18 @@ host_key_alias() {
 }
 
 host_sync_hosts() {
-  local records
-  local alias
-  local user
-  local hostname
-  local fingerprint
-  local matched_host
-  records=${1:-}
-  while IFS=' ' read -r alias user hostname fingerprint; do
-    if [ -z "$alias" ]; then
-      printf '\n'
-      continue
-    fi
-    matched_host=
-    if [ -n "$fingerprint" ] && [ "$fingerprint" != "-" ]; then
-      matched_host=$(host_record_for "$records" 2 "$fingerprint")
-    fi
-    if [ -n "$matched_host" ]; then
-      hostname=$matched_host
-    fi
-    printf '%s %s %s %s\n' "$alias" "$user" "$hostname" "$fingerprint"
-  done <"$STRAND_HOSTS_FILE"
+  awk '
+    FILENAME == "-" {
+      split($0, record, "\t")
+      fingerprint = record[2]
+      if (record[1] != "" && fingerprint != "" && fingerprint != "-" &&
+          !(fingerprint in addresses))
+        addresses[fingerprint] = record[1]
+      next
+    }
+    NF == 4 && ($4 in addresses) { $3 = addresses[$4] }
+    { print }
+  ' - "$STRAND_HOSTS_FILE" <<<"$1"
 }
 
 host_sync() {
