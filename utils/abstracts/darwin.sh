@@ -93,20 +93,33 @@ mdns_listen() (
     esac
     listeners+=("$!")
   done <<<"$2"
-  sleep 1
+  if [ "$1" = SRV ]; then
+    sleep 3
+  else
+    sleep 1
+  fi
 )
 
 mdns_browse() {
   local hosts
   hosts=$(mdns_listen SRV _ssh._tcp | awk '
-    /[.]_ssh[.]_tcp[[:space:]]+SRV[[:space:]]/ {
-      sub(/^.*[.]_ssh[.]_tcp[[:space:]]+SRV[[:space:]]+/, "")
-      if (tolower($4) ~ /^[[:alnum:]_][[:alnum:]_.-]*[.]local[.]$/ && !seen[$4]++)
-        print $4
+    /^;/ { next }
+    {
+      for (i = 2; i + 4 <= NF; i++) {
+        if ($i != "SRV" || $(i+1) !~ /^[0-9]+$/ || $(i+2) !~ /^[0-9]+$/ ||
+            $(i+3) !~ /^[0-9]+$/) continue
+        target = $(i+4)
+        if (tolower(target) !~ /^[[:alnum:]_][[:alnum:]_.-]*[.]local[.]?$/) continue
+        sub(/[.]$/, "", target)
+        if (!seen[tolower(target)]++) print target "."
+        break
+      }
     }
   ') || return 1
   [ -n "$hosts" ] || return 0
+  # Keep each advertised name even when no address record arrives.
+  printf '%s\n' "$hosts" | awk '{ print "-", $0 }'
   mdns_listen A "$hosts" | awk '
-    $2 == "Add" && NF >= 8 && $(NF-2) == "A" { print $NF, $(NF-3) }
+    $2 == "Add" && NF >= 7 && $(NF-2) ~ /^(Addr|A)$/ { print $NF, $(NF-3) }
   '
 }

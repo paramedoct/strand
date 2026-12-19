@@ -27,5 +27,6 @@ MDNS_TOOL=avahi-browse
 mdns_browse() {
   "$MDNS_TOOL" -rtp _ssh._tcp | awk -F ';' '
     $1 == "=" && $3 == "IPv4" && $6 == "local" { print $8, $7 }
+    $1 == "=" && $3 == "IPv6" && $6 == "local" { print "-", $7 }
   '
 }

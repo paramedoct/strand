@@ -7,14 +7,27 @@ mdns_check() {
 
 mdns_hosts() {
   awk '
-    NF != 2 || $1 !~ /^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$/ { next }
+    NF != 2 { next }
     {
-      split($1, octets, "[.]")
-      for (i = 1; i <= 4; i++)
-        if (octets[i] > 255 || octets[i] ~ /^0[0-9]/) next
       sub(/[.]$/, "", $2)
-      if (tolower($2) ~ /^[[:alnum:]_-][[:alnum:]_.-]*[.]local$/ && !seen[$1]++)
-        print $1 "\t" $2
+      key = tolower($2)
+      if (key !~ /^[[:alnum:]_-][[:alnum:]_.-]*[.]local$/) next
+      if ($1 != "-") {
+        if ($1 !~ /^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$/) next
+        split($1, octets, "[.]")
+        for (i = 1; i <= 4; i++)
+          if (octets[i] > 255 || octets[i] ~ /^0[0-9]/) next
+        addresses[key] = addresses[key] " " $1
+      }
+      if (!seen[key]++) names[++count] = $2
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        n = split(addresses[tolower(names[i])], ips, " ")
+        if (!n) print "-\t" names[i]
+        for (j = 1; j <= n; j++)
+          if (!printed[ips[j]]++) print ips[j] "\t" names[i]
+      }
     }
   '
 }
@@ -22,7 +35,7 @@ mdns_hosts() {
 mdns_alias() {
   [ -r "$STRAND_HOSTS_FILE" ] || return 0
   awk -v ip="$1" -v hostname="$2" '
-    $3 == ip && alias == "" { alias = $1 }
+    ip != "-" && $3 == ip && alias == "" { alias = $1 }
     {
       sub(/[.]$/, "", $3)
       if (tolower($3) == tolower(hostname)) {
