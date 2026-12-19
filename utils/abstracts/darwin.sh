@@ -63,3 +63,16 @@ inspect_subnet_cidr() {
     "$((subnet & 255))" \
     "$prefix"
 }
+
+MDNS_TOOL=dns-sd
+
+mdns_query() {
+  local a b c d
+  IFS=. read -r a b c d <<<"$1"
+  exec "$MDNS_TOOL" -fmc -Q "$d.$c.$b.$a.in-addr.arpa." PTR
+}
+
+mdns_answer() {
+  [[ "$1" == *" Add "* && "$1" == *" PTR "* ]] || return 1
+  printf '%s\n' "${1##*[[:space:]]}"
+}

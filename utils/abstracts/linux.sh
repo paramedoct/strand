@@ -21,3 +21,16 @@ network_inspect() {
   )"
   printf '%s\t%s\t%s\t%s\n' "$gateway" "$iface" "$me" "${subnet_cidr:-$cidr}"
 }
+
+MDNS_TOOL=avahi-resolve-address
+
+mdns_query() {
+  exec "$MDNS_TOOL" "$1"
+}
+
+mdns_answer() {
+  local address hostname
+  read -r address hostname <<<"$1"
+  [[ "$address" == "$2" ]] || return 1
+  printf '%s\n' "$hostname"
+}
