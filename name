@@ -7,25 +7,29 @@ OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 source "$ROOT_DIR/utils/source.sh"
 source_modules \
   utils/abstracts/$OS.sh \
+  utils/host.sh \
   utils/network.sh \
   utils/mdns.sh \
   utils/pair.sh \
   utils/profile.sh \
+  utils/ssh.sh \
   utils/table.sh
 
 main() {
-  local addresses records
+  local neighbors addresses records
   mdns_check
   if [ "$#" -eq 0 ]; then
     mdns_local
     return 0
   fi
-  profile_paths
-  addresses=$(network_neighbors_scan "$@" | network_neighbors_parse)
-  if [ -z "$addresses" ]; then
+  neighbors=$(network_neighbors_records "$@")
+  if [ -z "$neighbors" ]; then
     echo "No hosts with port 22 open." >&2
     return 0
   fi
+  profile_prepare
+  host_sync "$neighbors"
+  addresses=$(cut -f1 <<<"$neighbors")
   records=$(mdns_reverse "$addresses" | mdns_hosts "$addresses")
   mdns_print "$records"
 }
