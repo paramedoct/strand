@@ -1,10 +1,3 @@
-mdns_check() {
-  if ! command -v "$MDNS_TOOL" >/dev/null; then
-    printf 'Missing command: %s\n' "$MDNS_TOOL" >&2
-    return 1
-  fi
-}
-
 mdns_local() {
   local gateway iface me subnet_cidr record hostname
   IFS=$'\t' read -r gateway iface me subnet_cidr <<<"$(network_inspect)"

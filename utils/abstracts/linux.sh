@@ -22,7 +22,12 @@ network_inspect() {
   printf '%s\t%s\t%s\t%s\n' "$gateway" "$iface" "$me" "${subnet_cidr:-$cidr}"
 }
 
-MDNS_TOOL=avahi-resolve-address
+mdns_check() {
+  if ! command -v avahi-resolve-address >/dev/null; then
+    echo "Missing command: avahi-resolve-address" >&2
+    return 1
+  fi
+}
 
 mdns_reverse() {
   local ip
@@ -31,6 +36,5 @@ mdns_reverse() {
   while IFS= read -r ip; do
     addresses+=("$ip")
   done <<<"$1"
-  # Avahi can return a failure after printing partial results.
-  "$MDNS_TOOL" "${addresses[@]}" 2>/dev/null || true
+  avahi-resolve-address "${addresses[@]}" 2>/dev/null || true
 }

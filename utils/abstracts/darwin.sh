@@ -64,7 +64,12 @@ inspect_subnet_cidr() {
     "$prefix"
 }
 
-MDNS_TOOL=dns-sd
+mdns_check() {
+  if ! command -v dns-sd >/dev/null; then
+    echo "Missing command: dns-sd" >&2
+    return 1
+  fi
+}
 
 mdns_stop() {
   local pid
@@ -74,7 +79,6 @@ mdns_stop() {
   done
 }
 
-# Bound simultaneous subscriptions and share the wait across each batch.
 mdns_listen() (
   local a b c d
   local -a listeners
@@ -86,7 +90,7 @@ mdns_listen() (
       mdns_stop "${listeners[@]}"
       listeners=()
     fi
-    "$MDNS_TOOL" -Q "$d.$c.$b.$a.in-addr.arpa." PTR &
+    dns-sd -Q "$d.$c.$b.$a.in-addr.arpa." PTR &
     listeners+=("$!")
   done <<<"$1"
   sleep 3
