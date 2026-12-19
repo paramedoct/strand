@@ -88,7 +88,6 @@ mdns_listen() (
       listeners=()
     fi
     case "$1" in
-      PTR) "$MDNS_TOOL" -Q "$query" PTR & ;;
       SRV) "$MDNS_TOOL" -Z "$query" local. & ;;
       A) "$MDNS_TOOL" -Q "$query" A & ;;
     esac
@@ -98,18 +97,10 @@ mdns_listen() (
 )
 
 mdns_browse() {
-  local types hosts
-  types=$(mdns_listen PTR _services._dns-sd._udp.local. | awk '
-    $2 == "Add" && NF >= 8 && $(NF-2) == "PTR" &&
-      $NF ~ /^_[a-zA-Z0-9_-]+[.]_(tcp|udp)[.]local[.]$/ {
-      sub(/[.]local[.]$/, "", $NF)
-      if (!seen[$NF]++) print $NF
-    }
-  ') || return 1
-  [ -n "$types" ] || return 0
-  hosts=$(mdns_listen SRV "$types" | awk '
-    /[.]_(tcp|udp)[[:space:]]+SRV[[:space:]]/ {
-      sub(/^.*[.]_(tcp|udp)[[:space:]]+SRV[[:space:]]+/, "")
+  local hosts
+  hosts=$(mdns_listen SRV _ssh._tcp | awk '
+    /[.]_ssh[.]_tcp[[:space:]]+SRV[[:space:]]/ {
+      sub(/^.*[.]_ssh[.]_tcp[[:space:]]+SRV[[:space:]]+/, "")
       if (tolower($4) ~ /^[[:alnum:]_][[:alnum:]_.-]*[.]local[.]$/ && !seen[$4]++)
         print $4
     }

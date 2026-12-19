@@ -7,15 +7,12 @@ OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 source "$ROOT_DIR/utils/source.sh"
 source_modules \
   "utils/abstracts/$OS.sh" \
-  utils/host.sh \
   utils/mdns.sh \
-  utils/network.sh \
   utils/profile.sh \
-  utils/ssh.sh \
   utils/table.sh
 
 main() {
-  local services neighbors
+  local services
   if [ "$#" -ne 0 ]; then
     echo "Usage: $0" >&2
     return 1
@@ -24,8 +21,7 @@ main() {
   profile_paths
   services=$(mdns_browse | mdns_hosts)
   [ -n "$services" ] || return 0
-  neighbors=$(mdns_neighbors "$services")
-  mdns_print "$services" "$neighbors"
+  mdns_print "$services"
 }
 
 main "$@"

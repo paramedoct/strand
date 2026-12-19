@@ -19,31 +19,29 @@ mdns_hosts() {
   '
 }
 
-mdns_neighbors() {
-  local ip
-  local -a addresses
-  addresses=()
-  while IFS=$'\t' read -r ip _; do
-    [ -n "$ip" ] || continue
-    addresses+=("$ip")
-  done <<<"$1"
-  network_neighbors_records "${addresses[@]}"
+mdns_alias() {
+  [ -r "$STRAND_HOSTS_FILE" ] || return 0
+  awk -v ip="$1" -v hostname="$2" '
+    $3 == ip && alias == "" { alias = $1 }
+    {
+      sub(/[.]$/, "", $3)
+      if (tolower($3) == tolower(hostname)) {
+        alias = $1
+        exit
+      }
+    }
+    END { if (alias != "") print alias }
+  ' "$STRAND_HOSTS_FILE"
 }
 
 mdns_print() {
-  local ip fingerprint host hostname
-  [ -n "$2" ] || return 0
+  local ip hostname host
+  [ -n "$1" ] || return 0
   table_reset
   table_set_headers HOST MDNS
-  while IFS=$'\t' read -r ip fingerprint _; do
-    [ -n "$ip" ] || continue
-    hostname=$(awk -v ip="$ip" '$1 == ip { print $2; exit }' <<<"$1")
-    [ -n "$hostname" ] || continue
-    host=""
-    if [ -r "$STRAND_HOSTS_FILE" ]; then
-      host=$(host_alias_for_fingerprint "$fingerprint" || true)
-    fi
+  while IFS=$'\t' read -r ip hostname; do
+    host=$(mdns_alias "$ip" "$hostname")
     table_add_row "${host:-$ip}" "$hostname"
-  done <<<"$2"
+  done <<<"$1"
   table_print
 }
