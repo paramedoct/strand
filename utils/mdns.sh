@@ -20,8 +20,8 @@ mdns_local() {
 }
 
 mdns_hosts() {
-  awk -v addresses="$1" '
-    BEGIN { count = split(addresses, ips, "\n") }
+  awk -v addresses="${1//$'\n'/ }" '
+    BEGIN { count = split(addresses, ips) }
     NF == 2 {
       sub(/[.]$/, "", $2)
       if (tolower($2) ~ /^[[:alnum:]_-][[:alnum:]_.-]*[.]local$/ && !names[$1])
