@@ -7,24 +7,31 @@ OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 source "$ROOT_DIR/utils/source.sh"
 source_modules \
   utils/abstracts/$OS.sh \
+  utils/network.sh \
   utils/mdns.sh \
   utils/profile.sh \
   utils/table.sh
 
 main() {
-  local services
+  local subnet addresses records
   if [ "$#" -ne 0 ]; then
     echo "Usage: $0" >&2
     return 1
   fi
   mdns_check
   profile_paths
-  services=$(mdns_browse | mdns_hosts)
-  if [ -z "$services" ]; then
-    echo "No local DNS-SD service records found." >&2
+  IFS=$'\t' read -r _ _ _ subnet <<<"$(network_inspect)"
+  if [ -z "$subnet" ]; then
+    echo "Cannot determine local subnet." >&2
+    return 1
+  fi
+  addresses=$(network_neighbors_scan "$subnet" | network_neighbors_parse)
+  if [ -z "$addresses" ]; then
+    echo "No hosts with port 22 open." >&2
     return 0
   fi
-  mdns_print "$services"
+  records=$(mdns_reverse "$addresses" | mdns_hosts "$addresses")
+  mdns_print "$records"
 }
 
 main "$@"

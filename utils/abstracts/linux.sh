@@ -22,11 +22,15 @@ network_inspect() {
   printf '%s\t%s\t%s\t%s\n' "$gateway" "$iface" "$me" "${subnet_cidr:-$cidr}"
 }
 
-MDNS_TOOL=avahi-browse
+MDNS_TOOL=avahi-resolve-address
 
-mdns_browse() {
-  "$MDNS_TOOL" -artp | awk -F ';' '
-    $1 == "=" && $3 == "IPv4" && $6 == "local" { print $8, $7 }
-    $1 == "=" && $3 == "IPv6" && $6 == "local" { print "-", $7 }
-  '
+mdns_reverse() {
+  local ip
+  local -a addresses
+  addresses=()
+  while IFS= read -r ip; do
+    addresses+=("$ip")
+  done <<<"$1"
+  # Avahi can return a failure after printing partial results.
+  "$MDNS_TOOL" "${addresses[@]}" 2>/dev/null || true
 }

@@ -74,64 +74,29 @@ mdns_stop() {
   done
 }
 
-# dns-sd keeps listening until stopped. Bound the number of subscriptions.
+# Bound simultaneous subscriptions and share the wait across each batch.
 mdns_listen() (
-  local query duration
+  local a b c d
   local -a listeners
   listeners=()
-  duration=3
-  if [ "$1" = A ]; then
-    duration=1
-  fi
   trap 'mdns_stop "${listeners[@]}"' EXIT
-  while IFS= read -r query; do
-    [ -n "$query" ] || continue
+  while IFS=. read -r a b c d; do
     if ((${#listeners[@]} >= 32)); then
-      sleep "$duration"
+      sleep 3
       mdns_stop "${listeners[@]}"
       listeners=()
     fi
-    case "$1" in
-      TYPES) "$MDNS_TOOL" -B "$query" local. & ;;
-      SRV) "$MDNS_TOOL" -Z "$query" local. & ;;
-      A) "$MDNS_TOOL" -Q "$query" A & ;;
-    esac
+    "$MDNS_TOOL" -Q "$d.$c.$b.$a.in-addr.arpa." PTR &
     listeners+=("$!")
-  done <<<"$2"
-  sleep "$duration"
+  done <<<"$1"
+  sleep 3
 )
 
-mdns_browse() {
-  local types hosts
-  types=$(mdns_listen TYPES _services._dns-sd._udp | awk '
-    $2 == "Add" && NF >= 7 {
-      protocol = tolower($(NF-1))
-      sub(/[.](local[.]?)?$/, "", protocol)
-      service = tolower($NF)
-      if (protocol !~ /^_(tcp|udp)$/ || service !~ /^_[a-z0-9_-]+$/) next
-      type = service "." protocol
-      if (!seen[type]++) print type
+mdns_reverse() {
+  mdns_listen "$1" | awk '
+    $2 == "Add" && NF >= 7 && $(NF-2) == "PTR" && tolower($(NF-3)) ~ /[.]in-addr[.]arpa[.]?$/ {
+      split($(NF-3), octets, "[.]")
+      print octets[4] "." octets[3] "." octets[2] "." octets[1], $NF
     }
-  ') || return 1
-  [ -n "$types" ] || return 0
-  hosts=$(mdns_listen SRV "$types" | awk '
-    /^;/ { next }
-    {
-      for (i = 2; i + 4 <= NF; i++) {
-        if ($i != "SRV" || $(i+1) !~ /^[0-9]+$/ || $(i+2) !~ /^[0-9]+$/ ||
-            $(i+3) !~ /^[0-9]+$/) continue
-        target = $(i+4)
-        if (tolower(target) !~ /^[[:alnum:]_][[:alnum:]_.-]*[.]local[.]?$/) continue
-        sub(/[.]$/, "", target)
-        if (!seen[tolower(target)]++) print target "."
-        break
-      }
-    }
-  ') || return 1
-  [ -n "$hosts" ] || return 0
-  # Keep each advertised name even when no address record arrives.
-  printf '%s\n' "$hosts" | awk '{ print "-", $0 }'
-  mdns_listen A "$hosts" | awk '
-    $2 == "Add" && NF >= 7 && $(NF-2) ~ /^(Addr|A)$/ { print $NF, $(NF-3) }
   '
 }
